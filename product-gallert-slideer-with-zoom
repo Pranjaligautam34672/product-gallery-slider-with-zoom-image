@@ -1,0 +1,373 @@
+
+<!-- Product Media Gallery with Slick -->
+<div id="product-{{ section.id }}" 
+     class="product-media-gallery {% if section.settings.enable_sticky_info %}product__column-sticky {% endif %}"
+     data-gallery-id="{{ section.id }}">
+
+  <!-- Main Slider -->
+  <div class="product-main-slider fdgfgdfg">
+    {% for media in product.media %}
+      <div class="main-slide">
+        {% if media.media_type == 'image' %}
+          <a href="{{ media | image_url: width: 1500 }}" 
+             class="lightbox-trigger" 
+             data-type="image" 
+             data-index="{{ forloop.index0 }}">
+            <img src="{{ media | image_url: width: 1000 }}" alt="{{ media.alt | escape }}">
+          </a>
+        {% elsif media.media_type == 'video' %}
+          <a href="javascript:void(0);" 
+             class="lightbox-trigger" 
+             data-type="video" 
+             data-index="{{ forloop.index0 }}">
+            {{ media | video_tag: controls: false, autoplay: false, loop: false, muted: true }}
+          </a>
+        {% elsif media.media_type == 'external_video' %}
+          <a href="{{ media | external_video_url }}" 
+             class="lightbox-trigger" 
+             data-type="external_video" 
+             data-index="{{ forloop.index0 }}">
+            {{ media | external_video_tag }}
+          </a>
+        {% else %}
+          {{ media | media_tag }}
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <!-- Thumbnail Slider -->
+  <div class="product-thumbs-slider">
+    {% for media in product.media %}
+      <div class="thumb-slide">
+        {% if media.media_type == 'image' %}
+          <img src="{{ media | image_url: width: 200 }}" alt="{{ media.alt | escape }}">
+        {% elsif media.media_type == 'video' %}
+          {{ media | video_tag: controls: false, autoplay: false, loop: false, muted: true }}
+        {% elsif media.media_type == 'external_video' %}
+          {{ media | external_video_tag }}
+        {% else %}
+          {{ media | media_tag }}
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+$(document).ready(function(){
+  // Slick init
+  $('#product-{{ section.id }} .product-main-slider').slick({
+    slidesToShow: 1,
+    slidesToScroll: 1,
+    arrows: true,
+    fade: true,
+    asNavFor: '.product-thumbs-slider',
+    prevArrow: '<button type="button" class="slick-prev"><img src="https://cdn.shopify.com/s/files/1/0850/6952/9422/files/Icons.png?v=1756886416"></button>',
+    nextArrow: '<button type="button" class="slick-next"><img src="https://cdn.shopify.com/s/files/1/0850/6952/9422/files/Icons_1.png?v=1756886416"></button>'
+  });
+
+  $('.product-thumbs-slider').slick({
+    slidesToShow: 6,
+    slidesToScroll: 1,
+    asNavFor: '.product-main-slider',
+    focusOnSelect: true,
+    arrows: false,
+    centerMode: false,
+    variableWidth: false
+  });
+
+  // Pause videos on slide change
+  $('#product-{{ section.id }} .product-main-slider').on('afterChange', function(event, slick, currentSlide){
+    $('#product-{{ section.id }} video').each(function(){ this.pause(); });
+    var currentVideo = $(slick.$slides[currentSlide]).find('video')[0];
+    if(currentVideo) currentVideo.play();
+  });
+
+  // Build gallery data
+  var galleryItems = [];
+  $('#product-{{ section.id }} .lightbox-trigger').each(function(){
+    var type = $(this).data('type');
+    var item = { type: type };
+    if(type === 'image'){
+      item.src = $(this).attr('href');
+    } else if(type === 'video'){
+      item.video = $(this).find('video')[0].outerHTML;
+    } else if(type === 'external_video'){
+      item.src = $(this).attr('href');
+    }
+    galleryItems.push(item);
+  });
+
+  // Open lightbox
+  $(document).on('click', '#product-{{ section.id }} .lightbox-trigger', function(e){
+    e.preventDefault();
+    var index = $(this).data('index');
+    openLightbox(index);
+  });
+
+  function openLightbox(startIndex){
+    var content = renderItem(galleryItems[startIndex]);
+    var thumbs = galleryItems.map((item, i) => `
+      <div class="lightbox-thumb ${i === startIndex ? 'active' : ''}" data-index="${i}">
+        ${item.type === 'image' ? `<img src="${item.src}" />` : `<span class="video-thumb">🎬</span>`}
+      </div>
+    `).join('');
+
+    var lightbox = `
+      <div class="custom-lightbox">
+        <span class="close-lightbox">&times;</span>
+        <span class="lightbox-prev">&#10094;</span>
+        <span class="lightbox-next">&#10095;</span>
+        <div class="lightbox-inner">${content}</div>
+        <div class="lightbox-thumbs">${thumbs}</div>
+      </div>`;
+    $('body').append(lightbox);
+    $('.custom-lightbox').data('index', startIndex);
+  }
+
+  function renderItem(item){
+    if(item.type === 'image'){
+      return `<img src="${item.src}" class="lightbox-img zoomable">`;
+    } else if(item.type === 'video'){
+      return item.video.replace('<video', '<video controls autoplay muted');
+    } else if(item.type === 'external_video'){
+      return `<iframe src="${item.src}" frameborder="0" allow="autoplay; fullscreen" allowfullscreen class="lightbox-video"></iframe>`;
+    }
+  }
+
+  // Navigation
+  $(document).on('click', '.lightbox-prev, .lightbox-next', function(){
+    var lb = $('.custom-lightbox');
+    var index = lb.data('index');
+    index = $(this).hasClass('lightbox-prev') ? (index - 1 + galleryItems.length) % galleryItems.length : (index + 1) % galleryItems.length;
+    lb.find('.lightbox-inner').html(renderItem(galleryItems[index]));
+    lb.data('index', index);
+    $('.lightbox-thumb').removeClass('active').eq(index).addClass('active');
+  });
+
+  // Thumbnails click
+  $(document).on('click', '.lightbox-thumb', function(){
+    var index = $(this).data('index');
+    var lb = $('.custom-lightbox');
+    lb.find('.lightbox-inner').html(renderItem(galleryItems[index]));
+    lb.data('index', index);
+    $('.lightbox-thumb').removeClass('active');
+    $(this).addClass('active');
+  });
+
+  // Close
+  $(document).on('click', '.close-lightbox, .custom-lightbox', function(e){
+    if($(e.target).is('.close-lightbox') || $(e.target).is('.custom-lightbox')){
+      $('.custom-lightbox').remove();
+    }
+  });
+
+  // Zoom
+  $(document).on('wheel', '.zoomable', function(e){
+    e.preventDefault();
+    var scale = $(this).data('scale') || 1;
+    scale += (e.originalEvent.deltaY < 0 ? 0.1 : -0.1);
+    scale = Math.max(1, scale);
+    $(this).css('transform', 'scale(' + scale + ')');
+    $(this).data('scale', scale);
+  });
+});
+
+
+</script>
+
+<style>
+.custom-lightbox {
+  position: fixed; top:0; left:0; width:100%; height:100%;
+  background: rgba(0,0,0,0.9);
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  z-index:99999;
+}
+.lightbox-inner {
+  flex:1; display:flex; align-items:center; justify-content:center;
+  max-width:90%; max-height:80%;
+}
+.lightbox-img { max-width:100%; max-height:100%; transition:transform 0.2s; cursor:zoom-in; }
+.lightbox-video { width:80vw; height:70vh; background:#000; }
+.close-lightbox, .lightbox-prev, .lightbox-next {
+  position:absolute; color:#fff; font-size:40px; font-weight:bold; cursor:pointer; user-select:none;
+}
+.close-lightbox { top:20px; right:30px; }
+.lightbox-prev { top:50%; left:30px; transform:translateY(-50%); }
+.lightbox-next { top:50%; right:30px; transform:translateY(-50%); }
+.lightbox-thumbs {
+  display:flex; gap:10px; padding:10px; overflow-x:auto; background:rgba(0,0,0,0.6);
+}
+.lightbox-thumb { cursor:pointer; border:2px solid transparent; padding:2px; }
+.lightbox-thumb.active { border-color:#fff; }
+.lightbox-thumb img { height:50px; }
+.video-thumb { display:inline-block; padding:10px; background:#333; color:#fff; border-radius:4px; }
+</style>
+
+
+
+
+
+
+<style>
+
+
+
+  /* =========================
+   Fancybox Custom Styling
+   ========================= */
+
+/* Hide background scroll when Fancybox is open */
+html.fancybox-active {
+  overflow: hidden !important;
+}
+
+/* Hide extra scrollbars inside Fancybox */
+.fancybox__container {
+  scrollbar-width: none; /* Firefox */
+}
+.fancybox__container::-webkit-scrollbar {
+  display: none; /* Chrome, Safari */
+}
+
+/* Image adjustments */
+.fancybox__image {
+  border-radius: 6px; /* Smooth corners for zoomed images */
+  max-height: 90vh;   /* Keep images inside viewport */
+  object-fit: contain;
+}
+
+/* Toolbar buttons */
+.fancybox__toolbar {
+  background: rgba(0, 0, 0, 0.4); /* Semi-transparent bar */
+  padding: 6px 12px;
+}
+.fancybox__button {
+  color: #fff !important;
+  opacity: 0.8;
+  transition: opacity 0.3s ease;
+}
+.fancybox__button:hover {
+  opacity: 1;
+}
+
+/* Thumbnails strip */
+.fancybox__thumbs {
+  background: #111;
+}
+.fancybox__thumbs .fancybox__thumb {
+  border-radius: 4px;
+  overflow: hidden;
+}
+.fancybox__thumbs .is-selected {
+  border: 2px solid #fff;
+}
+
+
+
+
+
+/* Main slider images & videos */
+#product-{{ section.id }} .product-main-slider img,
+#product-{{ section.id }} .product-main-slider video,
+#product-{{ section.id }} .product-main-slider iframe {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+/* Thumbnails images & videos */
+#product-{{ section.id }} .product-thumbs-slider img,
+#product-{{ section.id }} .product-thumbs-slider video,
+#product-{{ section.id }} .product-thumbs-slider iframe {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: pointer;
+  display: block;
+}
+
+/* Current thumbnail border */
+#product-{{ section.id }} .product-thumbs-slider .slick-current img,
+#product-{{ section.id }} .product-thumbs-slider .slick-current video,
+#product-{{ section.id }} .product-thumbs-slider .slick-current iframe {
+  border: 2px solid #000;
+}
+
+
+
+<style>
+/* Container */
+#product-{{ section.id }} .product-media-gallery {}
+
+/* Main Slider Images & Videos */
+#product-{{ section.id }} .product-main-slider img,
+#product-{{ section.id }} .product-main-slider video,
+#product-{{ section.id }} .product-main-slider iframe {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+/* Thumbnails Slider Images & Videos */
+#product-{{ section.id }} .product-thumbs-slider {
+  margin-top: 15px;
+}
+#product-{{ section.id }} .product-thumbs-slider .thumb-slide {
+  padding: 4px;
+}
+#product-{{ section.id }} .product-thumbs-slider img,
+#product-{{ section.id }} .product-thumbs-slider video,
+#product-{{ section.id }} .product-thumbs-slider iframe {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: pointer;
+  display: block;
+}
+#product-{{ section.id }} .product-thumbs-slider .slick-current img,
+#product-{{ section.id }} .product-thumbs-slider .slick-current video,
+#product-{{ section.id }} .product-thumbs-slider .slick-current iframe {
+  border: 2px solid #000;
+}
+
+/* Slick arrows */
+#product-{{ section.id }} .slick-prev{
+  left: 15px;
+  z-index: 2;
+}
+#product-{{ section.id }} .slick-prev::before{
+  content:unset;
+}
+#product-{{ section.id }} .slick-prev img{
+  background: #FFFFFF33;
+  height:30px;
+  width:30px;
+}
+#product-{{ section.id }} .slick-prev:hover img{
+  background-color:#fff;
+}
+#product-{{ section.id }} .slick-next::before{
+  content:unset;
+}
+#product-{{ section.id }} .slick-next {
+  right: 25px;
+  z-index: 2;
+}
+#product-{{ section.id }} .slick-next img{
+  background: #FFFFFF33;
+  height:30px;
+  width:30px;
+}
+#product-{{ section.id }} .slick-next:hover img{
+  background-color:#fff;
+}
+</style>
